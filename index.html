@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<title>Genealogia d'arxiu</title>
+<meta name="claude:search" content="Aplicación de genealogía para trabajo de archivo. Permite indicar apellidos investigados, registrar el archivo visitado, fotografiar documentos de bautismo, matrimonio o defunción y nombrarlos automáticamente por persona.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#7a2e1d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<style>
+:root{--bg:#f6f3ec;--card:#fff;--tx:#241f18;--mu:#6b6458;--ac:#7a2e1d;--bd:#d9d2c3;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1d1a16;--card:#2a2621;--tx:#efe9dc;--mu:#a39b8c;--ac:#e0866f;--bd:#443e35}}
+:root[data-theme="dark"]{--bg:#1d1a16;--card:#2a2621;--tx:#efe9dc;--mu:#a39b8c;--ac:#e0866f;--bd:#443e35}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 Georgia,serif;padding:12px;max-width:640px;margin:auto}
+h1{font-size:20px;margin:4px 0 12px}h2{font-size:15px;margin:0 0 8px;color:var(--ac);text-transform:uppercase;letter-spacing:.05em}
+.c{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:12px;margin-bottom:12px}
+input,select,button{font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:9px;width:100%;margin:3px 0}
+button{background:var(--ac);color:#fff;border:0;cursor:pointer;font-weight:bold}button.s{background:var(--bg);color:var(--tx);border:1px solid var(--bd);font-weight:normal}
+.r{display:flex;gap:6px}.r>*{flex:1}.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.chip{width:auto;padding:6px 12px;border-radius:99px;background:var(--bg);color:var(--tx);border:1px solid var(--bd);font-weight:normal}.chip.on{background:var(--ac);color:#fff}
+small,.m{color:var(--mu);font-size:13px}.it{border-top:1px solid var(--bd);padding:8px 0;word-break:break-all;font-size:13px}
+img.t{width:56px;height:56px;object-fit:cover;border-radius:6px;float:left;margin-right:8px}a{color:var(--ac)}
+</style></head><body>
+<h1>📜 Genealogia d'arxiu</h1>
+
+<div class="c"><h2>1 · Apellido investigado</h2>
+<div class="r"><input id="sn" placeholder="Apellido (p. ej. Farran)"><button style="flex:0 0 90px" onclick="addSn()">Añadir</button></div>
+<div class="chips" id="chips"></div></div>
+
+<div class="c"><h2>2 · Archivo visitado</h2>
+<input id="arch" placeholder="Nombre del archivo (p. ej. Arxiu Diocesà de Girona)">
+<button onclick="startVisit()">Iniciar visita</button>
+<div class="m" id="visit"></div></div>
+
+<div class="c"><h2>3 · Persona investigada</h2>
+<select id="psel" onchange="S.pid=this.value;save();render()"></select>
+<details id="pdet"><summary>+ Nueva persona</summary>
+<input id="a1" placeholder="1.er apellido"><input id="a2" placeholder="2.º apellido"><input id="nom" placeholder="Nombre">
+<div class="r"><input id="y1" inputmode="numeric" placeholder="Año nac."><input id="y2" inputmode="numeric" placeholder="Año def."></div>
+<button id="pbtn" onclick="addP()">Guardar persona</button></details>
+<div class="m" id="folder"></div>
+<div class="r"><button class="s" onclick="editP()">✏️ Editar</button><button class="s" onclick="arm('p',delP,this,'🗑 Borrar')">🗑 Borrar</button></div></div>
+
+<div class="c"><h2>4 · Fotografiar documento</h2>
+<select id="tipo"><option>Bateig</option><option>Matrimoni</option><option>Defunció</option></select>
+<div class="r"><input id="yy" inputmode="numeric" placeholder="Año"><input id="mm" inputmode="numeric" placeholder="Mes"><input id="dd" inputmode="numeric" placeholder="Día"></div>
+<input id="pob" placeholder="Población">
+<div class="r"><input id="libro" placeholder="Libro / volumen"><input id="folio" placeholder="Folio / pág."></div>
+<input id="sig" placeholder="Signatura (opcional)"><input id="nota" placeholder="Notas (opcional)">
+<small>Fecha desconocida: deja vacío (se pondrá 00).</small>
+<div class="m" id="fname"></div>
+<input type="file" id="cam" accept="image/*" capture="environment" hidden>
+<button onclick="snap()">📷 Hacer foto</button></div>
+
+<div class="c"><h2>Fotos del apellido activo</h2><div id="list"></div>
+<button class="s" onclick="csvOut()">📄 Índice CSV de este apellido</button>
+<button class="s" onclick="zip()">⬇ ZIP de este apellido</button>
+<button onclick="backup()">💾 Copia de seguridad (todo)</button></div>
+
+<div id="toast" style="display:none;position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));background:var(--ac);color:#fff;padding:12px;border-radius:10px;z-index:9;text-align:center"></div>
+<script>
+const $=id=>document.getElementById(id);
+let S={sn:[],act:'',persons:[],pid:'',visit:null};
+try{S=Object.assign(S,JSON.parse(localStorage.getItem('gen')||'{}'))}catch(e){}
+function save(){try{localStorage.setItem('gen',JSON.stringify(S))}catch(e){}}
+let db;const req=indexedDB.open('gen',1);
+req.onupgradeneeded=()=>req.result.createObjectStore('p',{keyPath:'id'});
+req.onsuccess=()=>{db=req.result;render()};
+const tx=(m)=>db.transaction('p',m).objectStore('p');
+const all=()=>new Promise(r=>{if(!db)return r([]);const q=tx('readonly').getAll();q.onsuccess=()=>r(q.result);q.onerror=()=>r([])});
+const clean=s=>(s||'').trim().replace(/[\\\/:*?"<>|]/g,'').replace(/\s+/g,' ');
+const cap=s=>{s=clean(s);return s.charAt(0).toUpperCase()+s.slice(1)};
+const up=s=>clean(s).toUpperCase();
+const pad=(v,n)=>v?String(v).trim().padStart(n,'0'):'0'.repeat(n);
+const P=()=>S.persons.find(p=>p.id===S.pid);
+const folder=p=>p?`${up(p.a1)}_${cap(p.a2)}_${cap(p.nom)}_${clean(p.y1)||'0000'}_${clean(p.y2)||'0000'}`:'';
+function fname(){const p=P();if(!p)return'';
+ return `${pad($('yy').value,4)}-${pad($('mm').value,2)}-${pad($('dd').value,2)}_${$('tipo').value}_${cap($('pob').value)}_${up(p.a1)}_${cap(p.a2)}_${cap(p.nom)}`}
+function addSn(){const v=cap($('sn').value);if(!v)return;if(!S.sn.includes(v))S.sn.push(v);S.act=v;$('sn').value='';save();render()}
+let tm,editId='',armed='';
+function msg(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(tm);tm=setTimeout(()=>e.style.display='none',3500)}
+function arm(k,fn,b,txt){if(armed===k){armed='';fn();return}armed=k;b.textContent='¿Seguro? Pulsa otra vez';setTimeout(()=>{if(armed===k){armed='';b.textContent=txt}},4000)}
+const put=r=>new Promise(res=>{const q=tx('readwrite').put(r);q.onsuccess=res;q.onerror=res});
+const tail=p=>`${up(p.a1)}_${cap(p.a2)}_${cap(p.nom)}`;
+function startVisit(){if(!S.act){msg('Primero elige un apellido');return}
+ const a=clean($('arch').value);if(!a){msg('Indica el archivo');return}
+ S.visit={arch:a,sn:S.act,t:Date.now()};save();render();msg('Visita iniciada')}
+async function addP(){const a1=clean($('a1').value||S.act),nom=clean($('nom').value);if(!a1||!nom){msg('Falta apellido o nombre');return}
+ const d={a1,a2:clean($('a2').value),nom,y1:clean($('y1').value),y2:clean($('y2').value)};
+ if(editId){const p=S.persons.find(x=>x.id===editId),ot=tail(p);Object.assign(p,d);
+  for(const f of (await all()).filter(f=>f.pid===p.id)){f.name=f.name.replace(ot,tail(p));f.folder=folder(p);await put(f)}
+  S.pid=p.id;editId='';$('pbtn').textContent='Guardar persona';msg('Persona actualizada')}
+ else{const p=Object.assign({id:'p'+Date.now(),sn:S.act||a1},d);S.persons.push(p);S.pid=p.id}
+ ['a1','a2','nom','y1','y2'].forEach(i=>$(i).value='');$('pdet').open=false;save();render()}
+function editP(){const p=P();if(!p){msg('Elige primero una persona');return}
+ $('a1').value=p.a1;$('a2').value=p.a2;$('nom').value=p.nom;$('y1').value=p.y1;$('y2').value=p.y2;
+ editId=p.id;$('pbtn').textContent='Guardar cambios';$('pdet').open=true}
+async function delP(){const p=P();if(!p)return;
+ if((await all()).some(f=>f.pid===p.id)){msg('Tiene fotos: bórralas antes');render();return}
+ S.persons=S.persons.filter(x=>x.id!==p.id);S.pid='';save();render()}
+function snap(){if(!S.visit){msg('Inicia primero la visita al archivo');return}
+ if(!P()){msg('Elige o crea la persona');return}
+ if(!$('pob').value.trim()){msg('Indica la población');return}$('cam').click()}
+$('cam').onchange=async e=>{const f=e.target.files[0];if(!f)return;
+ const p=P(),ext=(f.type.split('/')[1]||'jpg').replace('jpeg','jpg'),base=fname();
+ const ex=(await all()).filter(x=>x.folder===folder(p)).map(x=>x.name);
+ let name=base+'.'+ext,n=2;while(ex.includes(name))name=`${base}_${n++}.${ext}`;
+ const rec={id:'f'+Date.now(),sn:p.sn,pid:p.id,folder:folder(p),name,tipo:$('tipo').value,arch:S.visit.arch,blob:f,fecha:`${pad($('yy').value,4)}-${pad($('mm').value,2)}-${pad($('dd').value,2)}`,pob:cap($('pob').value),libro:clean($('libro').value),folio:clean($('folio').value),sig:clean($('sig').value),nota:clean($('nota').value)};
+ await put(rec);e.target.value='';render();msg('Guardada: '+name)};
+async function save1(name,data){
+ if(typeof claude!=='undefined'&&claude.use){const d=await claude.use('downloads');
+  if(!d){msg('Descarga no disponible aquí');return}try{await d.save({filename:name,data})}catch(e){msg('Guardado cancelado')}return}
+ try{const file=new File([data],name,{type:data.type||'application/octet-stream'});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name});return}}catch(e){if(e&&e.name==='AbortError')return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),20000)}
+async function dl(id){const r=(await all()).find(x=>x.id===id);save1(r.name,r.blob)}
+const cols=['nombre_archivo','carpeta','apellido_investigado','tipo','fecha_documento','poblacion','archivo_visitado','libro','folio','signatura','notas','fecha_foto'];
+function csv(fs){const q=v=>'"'+String(v||'').replace(/"/g,'""')+'"';
+ return '\ufeff'+[cols.join(';')].concat(fs.map(f=>[f.name,f.folder,f.sn,f.tipo,f.fecha,f.pob,f.arch,f.libro,f.folio,f.sig,f.nota,new Date(+f.id.slice(1)).toISOString()].map(q).join(';'))).join('\r\n')}
+async function csvOut(){const fs=(await all()).filter(f=>f.sn===S.act);if(!fs.length){msg('No hay fotos');return}
+ save1('indice_'+S.act+'.csv',new Blob([csv(fs)],{type:'text/csv;charset=utf-8'}))}
+function crc32(u){let t=crc32.t;if(!t){t=crc32.t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}}
+ let r=-1;for(let i=0;i<u.length;i++)r=t[(r^u[i])&255]^(r>>>8);return(r^-1)>>>0}
+async function makeZip(files){const enc=new TextEncoder(),parts=[],cd=[];let off=0;
+ for(const f of files){const nm=enc.encode(f.path),isS=typeof f.data==='string';
+  const u=isS?enc.encode(f.data):new Uint8Array(await f.data.arrayBuffer()),crc=crc32(u),len=u.length;
+  const h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(12,0x21,true);
+  h.setUint32(14,crc,true);h.setUint32(18,len,true);h.setUint32(22,len,true);h.setUint16(26,nm.length,true);
+  parts.push(h.buffer,nm,isS?u:f.data);
+  const c=new DataView(new ArrayBuffer(46));c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint16(14,0x21,true);
+  c.setUint32(16,crc,true);c.setUint32(20,len,true);c.setUint32(24,len,true);c.setUint16(28,nm.length,true);c.setUint32(42,off,true);
+  cd.push(c.buffer,nm);off+=30+nm.length+len}
+ let cs=0;cd.forEach(x=>cs+=x.byteLength);
+ const e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cs,true);e.setUint32(16,off,true);
+ return new Blob([...parts,...cd,e.buffer],{type:'application/zip'})}
+async function mkzip(fs,name){if(!fs.length){msg('No hay fotos');return}msg('Preparando ZIP…');
+ const files=fs.map(f=>({path:`${f.sn}/${f.folder}/${f.name}`,data:f.blob}));
+ files.push({path:'indice.csv',data:csv(fs)},{path:'datos_app.json',data:JSON.stringify(S,null,1)});
+ save1(name,await makeZip(files))}
+async function zip(){mkzip((await all()).filter(f=>f.sn===S.act),S.act+'.zip')}
+async function backup(){mkzip(await all(),'genealogia_copia_'+new Date().toISOString().slice(0,10)+'.zip')}
+async function del(id){await new Promise(r=>{const q=tx('readwrite').delete(id);q.onsuccess=r;q.onerror=r});render()}
+async function ren(f,d){if(d.querySelector('.ri'))return;const w=document.createElement('div');w.className='ri';
+ const i=document.createElement('input');i.value=f.name.replace(/\.[^.]+$/,'');const b=document.createElement('button');b.textContent='Guardar nombre';
+ b.onclick=async()=>{const n=clean(i.value);if(!n){msg('Nombre vacío');return}const nn=n+f.name.match(/\.[^.]+$/)[0];
+  if((await all()).some(x=>x.id!==f.id&&x.folder===f.folder&&x.name===nn)){msg('Ya existe ese nombre');return}
+  f.name=nn;await put(f);render()};w.append(i,b);d.appendChild(w)}
+async function render(){
+ const ch=$('chips');ch.textContent='';
+ S.sn.forEach(n=>{const b=document.createElement('button');b.className='chip'+(n===S.act?' on':'');b.textContent=n;b.onclick=()=>{S.act=n;S.pid='';save();render()};ch.appendChild(b)});
+ const v=$('visit');v.textContent='';
+ if(S.visit){v.append(`Visita activa: ${S.visit.arch} → ${S.visit.sn} `);}
+ const ps=$('psel');ps.textContent='';
+ const o0=new Option('— Elige persona —','');ps.add(o0);
+ S.persons.filter(p=>!S.act||p.sn===S.act).forEach(p=>ps.add(new Option(`${p.a1} ${p.a2} ${p.nom}`,p.id)));
+ ps.value=S.pid;$('folder').textContent=P()?'Carpeta: '+folder(P()):'';
+ $('fname').textContent=P()?'Archivo: '+fname()+'.jpg':'';
+ const l=$('list');l.textContent='';const fs=(await all()).filter(f=>f.sn===S.act).sort((a,b)=>b.id.localeCompare(a.id));
+ if(!fs.length)l.innerHTML='<small>Aún no hay fotos.</small>';
+ fs.forEach(f=>{const d=document.createElement('div');d.className='it';
+  const im=document.createElement('img');im.className='t';im.src=URL.createObjectURL(f.blob);d.appendChild(im);
+  const t=document.createElement('div');t.innerHTML='<b></b><br><small></small>';t.firstChild.textContent=f.name;t.lastChild.textContent=f.folder+' · '+f.arch;d.appendChild(t);
+  const b=document.createElement('a');b.href='#';b.textContent='⬇ guardar ';b.onclick=e=>{e.preventDefault();dl(f.id)};d.appendChild(b);
+  const rn=document.createElement('a');rn.href='#';rn.textContent='✏️ ';rn.onclick=e=>{e.preventDefault();ren(f,d)};d.appendChild(rn);
+  const x=document.createElement('a');x.href='#';x.textContent='🗑';x.onclick=e=>{e.preventDefault();arm('f'+f.id,()=>del(f.id),x,'🗑')};d.appendChild(x);
+  const c=document.createElement('div');c.style.clear='both';d.appendChild(c);l.appendChild(d)})}
+['tipo','yy','mm','dd','pob'].forEach(i=>$(i).addEventListener('input',()=>{$('fname').textContent=P()?'Archivo: '+fname()+'.jpg':''}));
+render();
+try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
+try{if('serviceWorker' in navigator&&location.protocol==='https:'&&typeof claude==='undefined')navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
+</script></body></html>
